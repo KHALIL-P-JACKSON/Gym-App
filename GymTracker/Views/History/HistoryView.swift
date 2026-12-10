@@ -7,43 +7,60 @@ struct HistoryView: View {
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
 
     @State private var showWorkoutEditor = false
+    @State private var selection: UUID?
+    @State private var preferredColumn: NavigationSplitViewColumn = .sidebar
 
     var body: some View {
-        NavigationStack {
+        NavigationSplitView(preferredCompactColumn: $preferredColumn) {
             Group {
                 if workouts.isEmpty {
-                    VStack(spacing: 0) {
-                        header
-                        Spacer(minLength: 0)
-                        EmptyStateView(
-                            iconName: "clock.arrow.circlepath",
-                            title: "No workouts yet",
-                            message: "Record your first workout and it will show up here."
-                        )
-                        Spacer(minLength: 0)
-                    }
+                    EmptyStateView(
+                        iconName: "clock.arrow.circlepath",
+                        title: "No workouts yet",
+                        message: "Record your first workout and it will show up here."
+                    )
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.horizontal, Theme.padding)
+                    .padding(Theme.padding)
                 } else {
-                    ScrollView {
-                        VStack(alignment: .leading, spacing: 12) {
-                            header
-                            ForEach(workouts) { workout in
-                                NavigationLink {
-                                    WorkoutDetailView(workout: workout)
-                                } label: {
-                                    WorkoutRow(workout: workout)
-                                }
-                                .buttonStyle(.plain)
+                    List(selection: $selection) {
+                        ForEach(workouts) { workout in
+                            NavigationLink(value: workout.id) {
+                                WorkoutRow(workout: workout)
                             }
+                            .listRowBackground(Theme.background)
                         }
-                        .padding(.horizontal, Theme.padding)
-                        .padding(.bottom, Theme.padding)
                     }
+                    .listStyle(.plain)
+                    .scrollContentBackground(.hidden)
                 }
             }
             .background(Theme.background)
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("History")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showWorkoutEditor = true
+                    } label: {
+                        Label("Add Workout", systemImage: "plus")
+                    }
+                }
+            }
+        } detail: {
+            if let workout = workouts.first(where: { $0.id == selection }) {
+                WorkoutDetailView(workout: workout) {
+                    selection = nil
+                    preferredColumn = .sidebar
+                }
+                .id(workout.id)
+            } else {
+                EmptyStateView(
+                    iconName: "calendar",
+                    title: "Choose a workout",
+                    message: "Select a saved workout to see its details."
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Theme.background)
+            }
         }
         .sheet(isPresented: $showWorkoutEditor) {
             NavigationStack {
@@ -62,25 +79,6 @@ struct HistoryView: View {
         }
     }
 
-    /// Inline header: the "History" title and the add button side by
-    /// side on the same line at the top of the screen.
-    private var header: some View {
-        HStack(spacing: 12) {
-            Text("History")
-                .font(.largeTitle.weight(.bold))
-            Spacer()
-            Button {
-                showWorkoutEditor = true
-            } label: {
-                Image(systemName: "plus.circle.fill")
-                    .font(.title)
-                    .foregroundStyle(Theme.primary)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Add Workout")
-        }
-        .padding(.vertical, 6)
-    }
 }
 
 /// A single history entry card.
@@ -98,10 +96,13 @@ private struct WorkoutRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
 
-            HStack(spacing: 14) {
-                Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
-                Label("\(workout.setCount) sets", systemImage: "number")
-                Label(AppFormatters.volume(workout.totalVolume), systemImage: "scalemass")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    rowMetrics
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    rowMetrics
+                }
             }
             .font(.caption)
             .foregroundStyle(Theme.secondaryText)
@@ -109,6 +110,13 @@ private struct WorkoutRow: View {
         .padding(Theme.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .cardStyle()
+    }
+
+    @ViewBuilder
+    private var rowMetrics: some View {
+        Label("\(workout.exerciseCount) exercises", systemImage: "figure.strengthtraining.traditional")
+        Label("\(workout.setCount) sets", systemImage: "number")
+        Label(AppFormatters.volume(workout.totalVolume), systemImage: "scalemass")
     }
 }
 

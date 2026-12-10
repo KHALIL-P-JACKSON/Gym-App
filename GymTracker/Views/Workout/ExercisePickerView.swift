@@ -5,6 +5,7 @@ import SwiftData
 /// Also lets the user create a custom exercise inline.
 struct ExercisePickerView: View {
     let exercises: [Exercise]
+    var emptyMessage = "No exercises available."
     let isAdded: (Exercise) -> Bool
     let onSelect: (Exercise) -> Void
     let onCreateCustom: (String, MuscleGroup) -> Void
@@ -28,7 +29,7 @@ struct ExercisePickerView: View {
             }
 
             if exercises.isEmpty {
-                Text("No exercises available. Restart the app to restore the preset library.")
+                Text(emptyMessage)
                     .font(.subheadline)
                     .foregroundStyle(Theme.secondaryText)
             } else {

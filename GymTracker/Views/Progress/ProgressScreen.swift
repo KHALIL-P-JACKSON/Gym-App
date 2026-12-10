@@ -8,69 +8,116 @@ struct ProgressScreen: View {
     @Query(sort: \Exercise.sortOrder) private var exercises: [Exercise]
     @Query private var allSets: [WorkoutSet]
 
-    @State private var selectedExercise: Exercise?
+    @State private var selectedID: UUID?
+    @State private var query = ""
+    @State private var showsPicker = false
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var selectedExercise: Exercise? {
+        exercises.first { $0.id == selectedID } ?? exercises.first
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    exercisePicker
-
-                    if let exercise = selectedExercise {
-                        content(for: exercise)
-                    } else {
-                        EmptyStateView(
-                            iconName: "chart.line.uptrend.xyaxis",
-                            title: "Choose an exercise",
-                            message: "Pick an exercise to see how your strength is trending."
-                        )
+            GeometryReader { proxy in
+                let wide = AdaptiveLayoutPolicy.usesColumns(
+                    width: proxy.size.width - 2 * Theme.padding, regularWidth: widthClass == .regular,
+                    accessibilitySize: typeSize.isAccessibilitySize
+                )
+                if wide {
+                    HStack(alignment: .top, spacing: 16) {
+                        ScrollView { exerciseChoices }
+                            .frame(width: (proxy.size.width - 2 * Theme.padding - 16) * 0.34)
+                        ScrollView {
+                            exerciseContent.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .padding(Theme.padding)
+                } else {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 20) {
+                            Button {
+                                query = ""
+                                showsPicker = true
+                            } label: {
+                                HStack {
+                                    Text(selectedExercise?.name ?? "Select Exercise")
+                                    Spacer()
+                                    Image(systemName: "chevron.up.chevron.down")
+                                }
+                                .padding(Theme.padding)
+                                .cardStyle()
+                            }
+                            .buttonStyle(.plain)
+                            exerciseContent
+                        }
+                        .padding(Theme.padding)
                     }
                 }
-                .padding(Theme.padding)
             }
             .background(Theme.background)
             .navigationTitle("Progress")
             .navigationBarTitleDisplayMode(.inline)
-            .onAppear {
-                if selectedExercise == nil {
-                    selectedExercise = exercises.first
+            .sheet(isPresented: $showsPicker) {
+                NavigationStack {
+                    ScrollView {
+                        exerciseChoices.padding(Theme.padding)
+                    }
+                    .navigationTitle("Choose Exercise")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button("Cancel") { showsPicker = false }
+                        }
+                    }
                 }
             }
         }
     }
 
-    // MARK: - Exercise picker
-
-    private var exercisePicker: some View {
-        Menu {
-            ForEach(MuscleGroup.allCases) { group in
-                let groupExercises = exercises.filter { $0.muscleGroup == group.rawValue }
-                if !groupExercises.isEmpty {
-                    Section {
-                        ForEach(groupExercises) { exercise in
-                            Button {
-                                selectedExercise = exercise
-                            } label: {
-                                Text(exercise.name)
-                            }
+    private var exerciseChoices: some View {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = exercises.filter { trimmed.isEmpty || $0.name.localizedCaseInsensitiveContains(trimmed) }
+        return VStack(alignment: .leading, spacing: 8) {
+            TextField("Search exercises", text: $query)
+                .textFieldStyle(.roundedBorder)
+                .accessibilityLabel("Search exercises")
+            if results.isEmpty {
+                Text("No exercises found").foregroundStyle(Theme.secondaryText)
+            }
+            ForEach(results) { exercise in
+                Button {
+                    selectedID = exercise.id
+                    showsPicker = false
+                } label: {
+                    HStack {
+                        Text(exercise.name)
+                        Spacer()
+                        if exercise.id == selectedExercise?.id {
+                            Image(systemName: "checkmark").foregroundStyle(Theme.primary)
                         }
-                    } header: {
-                        Text(group.displayName)
                     }
+                    .padding(12)
+                    .cardStyle()
                 }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(exercise.id == selectedExercise?.id ? .isSelected : [])
             }
-        } label: {
-            HStack {
-                Text(selectedExercise?.name ?? "Select Exercise")
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                Spacer()
-                Image(systemName: "chevron.up.chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(Theme.secondaryText)
-            }
-            .padding(Theme.padding)
-            .cardStyle()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var exerciseContent: some View {
+        if let exercise = selectedExercise {
+            content(for: exercise)
+        } else {
+            EmptyStateView(
+                iconName: "chart.line.uptrend.xyaxis",
+                title: "Choose an exercise",
+                message: "Pick an exercise to see how your strength is trending."
+            )
         }
     }
 
@@ -103,7 +150,9 @@ struct ProgressScreen: View {
             Text(exercise.name)
                 .font(.title2.weight(.bold))
 
-            HStack(spacing: 10) {
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
+                : AnyLayout(HStackLayout(spacing: 10))
+            layout {
                 StatCard(
                     title: "Current Best",
                     value: setSummary(comparison.currentBest),
@@ -111,8 +160,8 @@ struct ProgressScreen: View {
                     accentColor: Theme.warning
                 )
                 StatCard(
-                    title: "Change",
-                    value: changeSummary(comparison),
+                    title: "Previous Best",
+                    value: setSummary(comparison.previousBest),
                     iconName: changeIcon(comparison),
                     accentColor: changeColor(comparison)
                 )
@@ -122,6 +171,9 @@ struct ProgressScreen: View {
                     iconName: "bolt.fill"
                 )
             }
+            Text("Change vs. previous workout: \(changeSummary(comparison))")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
         }
     }
 

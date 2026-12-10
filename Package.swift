@@ -14,7 +14,8 @@ let package = Package(
                       "Services/DataManager.swift", "Services/PlanStore.swift", "Services/ProgressCalculator.swift"],
             sources: ["App/AppSettings.swift", "Models/Exercise.swift", "Models/Workout.swift",
                       "Models/WorkoutSet.swift", "Models/EditedSetRow.swift", "Services/WorkoutSession.swift",
-                      "Services/WorkoutService.swift", "Services/WorkoutDraftStore.swift"]
+                      "Services/WorkoutService.swift", "Services/WorkoutDraftStore.swift",
+                      "Services/AdaptiveLayoutPolicy.swift"]
         ),
         .testTarget(name: "GymTrackerDraftsTests", dependencies: ["GymTrackerDrafts"], path: "Tests")
     ]

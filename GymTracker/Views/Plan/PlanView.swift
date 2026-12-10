@@ -16,32 +16,39 @@ struct PlanView: View {
     @State private var showingCreateSheet = false
     @State private var editingPlan: WorkoutPlan?
     @State private var appliedMessage: String?
+    @State private var selectedPlanID: UUID?
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var activePlan: WorkoutPlan? {
+        plans.first { $0.id == selectedPlanID } ?? plans.first
+    }
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !presetPlans.isEmpty {
-                        planSection(title: "Preset Splits", plans: presetPlans)
+            GeometryReader { proxy in
+                let contentWidth = proxy.size.width - 2 * Theme.padding
+                let wide = AdaptiveLayoutPolicy.usesColumns(
+                    width: contentWidth, regularWidth: widthClass == .regular,
+                    accessibilitySize: typeSize.isAccessibilitySize
+                )
+                if wide {
+                    HStack(alignment: .top, spacing: 16) {
+                        ScrollView { planList(selectsDetail: true) }
+                            .frame(width: (contentWidth - 16) * 0.46)
+                        ScrollView {
+                            if let plan = activePlan {
+                                planCard(plan, canDelete: !plan.isPreset)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if !customPlans.isEmpty {
-                        planSection(title: "My Plans", plans: customPlans, canDelete: true)
-                    }
-                    if plans.isEmpty {
-                        EmptyStateView(
-                            iconName: "clipboard",
-                            title: "No plans yet",
-                            message: "Create your first plan to load a full workout in one tap."
-                        )
-                    }
-                    createButton
-                    if let appliedMessage {
-                        Text(appliedMessage)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Theme.success)
-                    }
+                    .padding(Theme.padding)
+                } else {
+                    ScrollView { planList(selectsDetail: false) }
+                        .padding(.horizontal, Theme.padding)
+                        .contentMargins(.vertical, Theme.padding)
                 }
-                .padding(Theme.padding)
             }
             .background(Theme.background)
             .navigationTitle("Plan")
@@ -67,12 +74,53 @@ struct PlanView: View {
     private var presetPlans: [WorkoutPlan] { plans.filter(\.isPreset) }
     private var customPlans: [WorkoutPlan] { plans.filter { !$0.isPreset } }
 
-    private func planSection(title: String, plans: [WorkoutPlan], canDelete: Bool = false) -> some View {
+    private func planList(selectsDetail: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 20) {
+            if !presetPlans.isEmpty {
+                planSection(title: "Preset Splits", plans: presetPlans, selectsDetail: selectsDetail)
+            }
+            if !customPlans.isEmpty {
+                planSection(title: "My Plans", plans: customPlans, canDelete: true, selectsDetail: selectsDetail)
+            }
+            if plans.isEmpty {
+                EmptyStateView(
+                    iconName: "clipboard",
+                    title: "No plans yet",
+                    message: "Create your first plan to load a full workout in one tap."
+                )
+            }
+            createButton
+            if let appliedMessage {
+                Text(appliedMessage).foregroundStyle(Theme.success)
+            }
+        }
+    }
+
+    private func planSection(
+        title: String, plans: [WorkoutPlan], canDelete: Bool = false, selectsDetail: Bool
+    ) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title)
-                .font(.title3.weight(.semibold))
+            Text(title).font(.title3.weight(.semibold))
             ForEach(plans) { plan in
-                planCard(plan, canDelete: canDelete)
+                if selectsDetail {
+                    Button {
+                        selectedPlanID = plan.id
+                    } label: {
+                        HStack {
+                            Text(plan.name).font(.headline)
+                            Spacer()
+                            if plan.id == activePlan?.id {
+                                Image(systemName: "checkmark").foregroundStyle(Theme.primary)
+                            }
+                        }
+                        .padding(Theme.padding)
+                        .cardStyle()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(plan.id == activePlan?.id ? .isSelected : [])
+                } else {
+                    planCard(plan, canDelete: canDelete)
+                }
             }
         }
     }

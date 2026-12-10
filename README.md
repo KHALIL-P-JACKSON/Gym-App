@@ -123,3 +123,8 @@ Manual checks:
   relaunch again: the latest changes return with each row's original entry unit.
 - Finish the restored workout and relaunch: History retains it and Workout is
   fresh. Delete All Data also clears the draft immediately and after relaunch.
+
+## iPhone Duo and adaptive layouts
+
+See the [implementation and device verification checklist](docs/iphone-duo-implementation.md).
+Build with Xcode 27.1 or later to verify the Duo system bars and folding behavior in Device Hub.

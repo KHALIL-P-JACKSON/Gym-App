@@ -37,6 +37,10 @@ private struct WorkoutEditorContent: View {
     @State private var completedWorkout: Workout?
     @State private var alert: ActiveAlert?
     @State private var searchQuery = ""
+    @State private var showingExercisePicker = false
+    @State private var pickerSelectionID: UUID?
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     enum ActiveAlert: Identifiable {
         case incompleteSets(count: Int)
         case saveFailed
@@ -62,32 +66,14 @@ private struct WorkoutEditorContent: View {
             VStack(alignment: .leading, spacing: 20) {
                 header
 
-                let trimmedQuery = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-                let filteredExercises: [DraftExercise] = trimmedQuery.isEmpty
-                    ? session.exercises
-                    : session.exercises.filter {
-                        $0.exercise.name.localizedCaseInsensitiveContains(trimmedQuery)
-                    }
-                let filteredLibrary: [Exercise] = trimmedQuery.isEmpty
-                    ? libraryExercises
-                    : libraryExercises.filter {
-                        $0.name.localizedCaseInsensitiveContains(trimmedQuery)
-                    }
-
                 if session.exercises.isEmpty {
                     EmptyStateView(
                         iconName: "hand.tap",
                         title: "Pick your first exercise",
-                        message: "Choose an exercise below to start building your workout."
-                    )
-                } else if filteredExercises.isEmpty {
-                    EmptyStateView(
-                        iconName: "magnifyingglass",
-                        title: "No exercises found",
-                        message: "Try adjusting your search to find matching exercises."
+                        message: "Use Add Exercise to start building your workout."
                     )
                 } else {
-                    ForEach(Array(filteredExercises.enumerated()), id: \.element.exercise.id) { _, draft in
+                    ForEach(session.exercises, id: \.exercise.id) { draft in
                         ExerciseCardView(
                             draft: draft,
                             onAddSet: { addSet(to: draft) },
@@ -97,19 +83,25 @@ private struct WorkoutEditorContent: View {
                             onRemoveSet: { set in removeSet(set, from: draft) },
                             weightField: $focusedField,
                             repsField: $focusedField,
-                            isLastExercise: draft.exercise.id == filteredExercises.last?.exercise.id,
+                            isLastExercise: draft.exercise.id == session.exercises.last?.exercise.id,
                             canFinishWorkout: session.validSetCount > 0,
                             onFinishWorkout: finishWorkout
                         )
                     }
                 }
 
-                ExercisePickerView(
-                    exercises: filteredLibrary,
-                    isAdded: { session.contains($0) },
-                    onSelect: addExercise,
-                    onCreateCustom: createCustomExercise
-                )
+                Button {
+                    focusedField = nil
+                    searchQuery = ""
+                    pickerSelectionID = nil
+                    showingExercisePicker = true
+                } label: {
+                    Label("Add Exercise", systemImage: "plus.circle")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                }
+                .buttonStyle(.bordered)
+                .tint(Theme.primary)
             }
             .padding(.top, 4)
             .padding(.horizontal, Theme.padding)
@@ -122,7 +114,10 @@ private struct WorkoutEditorContent: View {
                 Button("Done") { focusedField = nil }
             }
         }
-        .safeAreaInset(edge: .bottom) { summaryBar }
+        .safeAreaInset(edge: .bottom) {
+            if focusedField == nil { summaryBar }
+        }
+        .sheet(isPresented: $showingExercisePicker) { exercisePickerSheet }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = keepAwake }
         .onChange(of: keepAwake) { _, newValue in
             UIApplication.shared.isIdleTimerDisabled = newValue
@@ -157,12 +152,6 @@ private struct WorkoutEditorContent: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 12) {
-            SearchBar(
-                placeholder: "Search exercises",
-                onSubmit: onSearchSubmit,
-                onClear: onSearchClear,
-                text: $searchQuery
-            )
             if canPickDate {
                 DatePicker(
                     "Workout Date",
@@ -203,7 +192,7 @@ private struct WorkoutEditorContent: View {
         }
         .padding(.horizontal, Theme.padding)
         .padding(.vertical, 10)
-        .background(.bar, ignoresSafeAreaEdges: [.bottom, .horizontal])
+        .background(.bar, ignoresSafeAreaEdges: .bottom)
     }
 
     // MARK: - Plan support
@@ -312,12 +301,95 @@ private struct WorkoutEditorContent: View {
         }
     }
 
-    /// Handles submit and clear events for the search bar.
-    private func onSearchSubmit() {
-        // The query is bound live; filtered exercises update immediately.
+    private var exercisePickerSheet: some View {
+        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        let results = query.isEmpty ? libraryExercises : libraryExercises.filter {
+            $0.name.localizedCaseInsensitiveContains(query)
+        }
+        return NavigationStack {
+            GeometryReader { proxy in
+                let contentWidth = proxy.size.width - 2 * Theme.padding
+                let wide = AdaptiveLayoutPolicy.usesColumns(
+                    width: contentWidth, regularWidth: widthClass == .regular,
+                    accessibilitySize: typeSize.isAccessibilitySize
+                )
+                HStack(alignment: .top, spacing: 16) {
+                    ScrollView {
+                        ExercisePickerView(
+                            exercises: results,
+                            emptyMessage: query.isEmpty ? "No exercises available yet." : "No exercises match your search.",
+                            isAdded: { session.contains($0) },
+                            onSelect: { exercise in
+                                if wide {
+                                    pickerSelectionID = exercise.id
+                                } else {
+                                    confirmExerciseSelection(exercise)
+                                }
+                            },
+                            onCreateCustom: createCustomExercise
+                        )
+                    }
+                    .frame(width: wide ? (contentWidth - 16) * 0.56 : nil)
+                    if wide {
+                        ScrollView {
+                            if let exercise = results.first(where: { $0.id == pickerSelectionID }) {
+                                exercisePreview(exercise)
+                            } else {
+                                EmptyStateView(
+                                    iconName: "dumbbell",
+                                    title: "Choose an exercise",
+                                    message: "Select a lift to preview your last sets."
+                                )
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+                .padding(Theme.padding)
+            }
+            .background(Theme.background)
+            .searchable(text: $searchQuery, prompt: "Search exercises")
+            .navigationTitle("Add Exercise")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingExercisePicker = false }
+                }
+            }
+        }
     }
 
-    private func onSearchClear() {
-        searchQuery = ""
+    private func confirmExerciseSelection(_ exercise: Exercise) {
+        addExercise(exercise)
+        showingExercisePicker = false
     }
+
+    private func exercisePreview(_ exercise: Exercise) -> some View {
+        let previous = WorkoutService().previousSets(for: exercise, in: context)
+        return VStack(alignment: .leading, spacing: 12) {
+            Text(exercise.name).font(.title2.bold())
+            Text(exercise.muscleGroup.capitalized)
+                .foregroundStyle(Theme.secondaryText)
+            if !previous.isEmpty {
+                Text("Last Workout").sectionHeaderStyle()
+                ForEach(previous.prefix(3)) { set in
+                    Text("Set \(set.setNumber): \(AppFormatters.weightWithUnit(set.weight)) × \(set.reps)")
+                        .monospacedDigit()
+                }
+            }
+            Button {
+                confirmExerciseSelection(exercise)
+            } label: {
+                Label("Add to Workout", systemImage: "plus")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.primary)
+            .disabled(session.contains(exercise))
+        }
+        .padding(Theme.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
 }
