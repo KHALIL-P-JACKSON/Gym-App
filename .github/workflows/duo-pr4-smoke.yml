@@ -1,0 +1,44 @@
+name: GymTracker iPhone Duo smoke test
+on:
+  push:
+    branches: [codex/qa-iphone-duo-pr4]
+permissions:
+  contents: read
+jobs:
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 65add0204ba9b79d0bc0e4694213b6a1063c5c7b
+          persist-credentials: false
+      - name: Build, boot, and launch the exact PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "65add0204ba9b79d0bc0e4694213b6a1063c5c7b"
+          xcodebuild -version
+          xcrun simctl list devices available
+          phone="$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | endswith("iOS-27-1")) | .value[] | select(.name == "iPhone Duo" and .isAvailable) | .udid][0]')"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcodebuild -project GymTracker.xcodeproj -scheme GymTracker -configuration Debug -sdk iphonesimulator -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/gymtracker-build" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/gymtracker-build/Build/Products/Debug-iphonesimulator/GymTracker.app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$phone" "$app"
+          result="$(xcrun simctl launch "$phone" "$bundle")"
+          echo "$result"
+          pid="$(echo "$result" | awk -F ': ' '{print $NF}')"
+          sleep 4
+          kill -0 "$pid"
+          mkdir -p "$RUNNER_TEMP/duo-capture"
+          xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/duo-capture/gymtracker-duo-home.png"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gymtracker-duo-clean-simulator
+          path: ${{ runner.temp }}/duo-capture/gymtracker-duo-home.png
+          if-no-files-found: error
+          retention-days: 5
