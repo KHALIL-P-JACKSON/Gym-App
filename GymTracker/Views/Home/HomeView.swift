@@ -29,14 +29,10 @@ struct HomeView: View {
                         VStack(alignment: .leading, spacing: 20) {
                             if let recent = workouts.first {
                                 recentWorkoutCard(recent)
-                            } else if activeSession == nil {
-                                EmptyStateView(
-                                    iconName: "dumbbell",
-                                    title: "No workouts yet",
-                                    message: "Start your first workout and begin tracking your progress."
-                                )
+                                strengthCard
+                            } else {
+                                firstWorkoutCard
                             }
-                            strengthCard
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -156,6 +152,21 @@ struct HomeView: View {
                 iconName: "scalemass"
             )
         }
+    }
+
+    private var firstWorkoutCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label("Strength Progress", systemImage: "chart.line.uptrend.xyaxis")
+                .sectionHeaderStyle()
+            Text("No workouts yet")
+                .font(.headline)
+            Text("Save your first workout to start tracking your lifts.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(Theme.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private var strengthCard: some View {

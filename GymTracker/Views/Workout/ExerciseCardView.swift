@@ -4,7 +4,7 @@ import SwiftData
 /// A card for one exercise being logged in the current workout.
 /// Shows the user's last performance, set inputs, Add Set / Complete /
 /// Edit controls, and an inline Finish Workout button when this is the
-/// most recently added exercise.
+/// most recently added exercise and the workout has a valid set.
 struct ExerciseCardView: View {
     @Bindable var draft: DraftExercise
     var onAddSet: () -> Void
@@ -15,7 +15,7 @@ struct ExerciseCardView: View {
     var weightField: FocusState<SetField?>.Binding
     var repsField: FocusState<SetField?>.Binding
     /// When true this card is the last exercise in the session, so it
-    /// hosts the inline Finish Workout button directly underneath.
+    /// can host the inline Finish Workout button directly underneath.
     var isLastExercise: Bool = false
     var canFinishWorkout: Bool = false
     var onFinishWorkout: () -> Void = {}
@@ -35,7 +35,7 @@ struct ExerciseCardView: View {
                     previousWorkout
                 }
             }
-            if isLastExercise {
+            if isLastExercise && canFinishWorkout {
                 inlineFinishButton
             }
         }
@@ -238,7 +238,6 @@ struct ExerciseCardView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(Theme.primary)
-        .disabled(!canFinishWorkout)
         .padding(.top, 2)
     }
 }

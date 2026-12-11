@@ -67,11 +67,7 @@ private struct WorkoutEditorContent: View {
                 header
 
                 if session.exercises.isEmpty {
-                    EmptyStateView(
-                        iconName: "hand.tap",
-                        title: "Pick your first exercise",
-                        message: "Use Add Exercise to start building your workout."
-                    )
+                    firstExerciseCard
                 } else {
                     ForEach(session.exercises, id: \.exercise.id) { draft in
                         ExerciseCardView(
@@ -88,20 +84,14 @@ private struct WorkoutEditorContent: View {
                             onFinishWorkout: finishWorkout
                         )
                     }
+                    Button(action: openExercisePicker) {
+                        Label("Add Exercise", systemImage: "plus.circle")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 8)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Theme.primary)
                 }
-
-                Button {
-                    focusedField = nil
-                    searchQuery = ""
-                    pickerSelectionID = nil
-                    showingExercisePicker = true
-                } label: {
-                    Label("Add Exercise", systemImage: "plus.circle")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
-                }
-                .buttonStyle(.bordered)
-                .tint(Theme.primary)
             }
             .padding(.top, 4)
             .padding(.horizontal, Theme.padding)
@@ -171,6 +161,63 @@ private struct WorkoutEditorContent: View {
         }
     }
 
+    // MARK: - Empty workout
+
+    private var firstExerciseCard: some View {
+        Group {
+            if widthClass == .regular && !typeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 20) {
+                        firstExercisePrompt
+                        firstExerciseButton
+                    }
+                    stackedFirstExerciseAction
+                }
+            } else {
+                stackedFirstExerciseAction
+            }
+        }
+        .padding(Theme.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+    }
+
+    private var stackedFirstExerciseAction: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            firstExercisePrompt
+            firstExerciseButton
+        }
+    }
+
+    private var firstExercisePrompt: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("Pick your first exercise", systemImage: "dumbbell")
+                .font(.headline)
+                .accessibilityAddTraits(.isHeader)
+            Text("Choose a preset or add your own.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    private var firstExerciseButton: some View {
+        Button(action: openExercisePicker) {
+            Label("Add Exercise", systemImage: "plus")
+                .font(.headline)
+                .padding(.horizontal, 4)
+                .frame(minHeight: 44)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Theme.primary)
+    }
+
+    private func openExercisePicker() {
+        focusedField = nil
+        searchQuery = ""
+        pickerSelectionID = nil
+        showingExercisePicker = true
+    }
+
     // MARK: - Summary bar
 
     /// Compact summary pinned at the bottom. The Finish Workout action
@@ -186,9 +233,11 @@ private struct WorkoutEditorContent: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             Spacer()
-            Text("Finish in last card ↑")
-                .font(.caption)
-                .foregroundStyle(Theme.secondaryText)
+            if session.validSetCount > 0 {
+                Text("Finish in last card ↑")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
         }
         .padding(.horizontal, Theme.padding)
         .padding(.vertical, 10)
