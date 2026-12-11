@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Drive the actual GymTracker SwiftUI app on a clean Duo simulator."""
-import csv, json, os, re, subprocess, sys, time, traceback
+import csv, json, os, re, subprocess, sys, tempfile, time, traceback
 from pathlib import Path
 
 duo, udid, bundle, output = sys.argv[1:]
@@ -12,7 +12,16 @@ transcript = out / "coverage.jsonl"
 tab_index = {n:i for i,n in enumerate(["Home","Workout","Plan","History","Progress","Settings"])}
 
 def invoke(*args):
-    return subprocess.check_output(list(map(str,args)), text=True, stderr=subprocess.STDOUT, timeout=90).strip()
+    # CoreSimulator may spawn a long-lived process that inherits output FDs.
+    # A temp file allows wait() to complete without waiting for pipe EOF.
+    command=list(map(str,args))
+    with tempfile.TemporaryFile(mode="w+b") as log:
+        result=subprocess.run(command,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,timeout=120)
+        log.seek(0)
+        output=log.read().decode("utf-8",errors="replace").strip()
+    if result.returncode:
+        raise subprocess.CalledProcessError(result.returncode,command,output=output)
+    return output
 def sh(*args): return invoke(duo,*args)
 def sim(*args): return invoke("xcrun","simctl",*args)
 def state(): return json.loads(sh("state"))
@@ -94,7 +103,7 @@ def chapter(name, action):
         action()
     except Exception as e:
         traceback.print_exc()
-        report(chapter=name,outcome="partial",error=str(e)[:300])
+        report(chapter=name,outcome="partial",error=str(e)[:300],command_output=str(getattr(e,"output",""))[:700])
         try: grab(out/("diagnostic-"+name+".png"))
         except Exception: pass
         return
@@ -187,12 +196,20 @@ def settings():
     click("Export CSV")
     shot("21-export-csv")
 def main():
-    grow()
     launch()
+    # Match the previously verified launch-before-fold order.
+    grow()
+    grab(out/"00-first-launch-inner.png")
     chapter("first-launch",empty)
     launch(seed=True)
     tab("Home")
     chapter("populated-home",lambda:shot("04-home-training","Sample Push Day","Strength Progress"))
+    # Save an independent overview sweep before any modal or numeric entry.
+    for tab_name in tab_index:
+        def overview(name=tab_name):
+            tab(name)
+            shot(f"90-overview-{name.lower()}")
+        chapter("overview-"+tab_name.lower(), overview)
     chapter("workout-picker-and-last-sets",picker)
     chapter("logging-folding-and-saving",session)
     # A relaunch reliably closes any open sheets after a partial chapter, preserving its draft.
