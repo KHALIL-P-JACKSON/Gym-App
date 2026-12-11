@@ -1,0 +1,72 @@
+name: GymTracker Duo feature demo
+on:
+  push:
+    branches: [codex/qa-iphone-duo-feature-demo]
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: xcode-27
+    timeout-minutes: 40
+    env:
+      APP_COMMIT: 7058278266e6dca14e1dac4710b428efcf7a97f4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - name: Build and exercise the review branch on a clean Duo simulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$RUNNER_TEMP/gym-demo-source"
+          out="$RUNNER_TEMP/gym-feature-demo"
+          mkdir -p "$root" "$out"
+          git init -q "$root"
+          git -C "$root" fetch -q --depth=1 https://github.com/KHALIL-P-JACKSON/Gym-App.git "$APP_COMMIT"
+          git -C "$root" checkout -q --detach FETCH_HEAD
+          test "$(git -C "$root" rev-parse HEAD)" = "$APP_COMMIT"
+          printf '%s\n' "$APP_COMMIT" > "$out/app-commit.txt"
+          cd "$root"
+          cp "$GITHUB_WORKSPACE/.demo/DemoFixture.swift" GymTracker/Data/DemoFixture.swift
+          python3 - <<'PY'
+          from pathlib import Path
+          file=Path("GymTracker/App/GymTrackerApp.swift")
+          needle="        session = WorkoutSession.restore(in: container.mainContext)"
+          src=file.read_text()
+          assert src.count(needle)==1
+          file.write_text(src.replace(needle, """        if ProcessInfo.processInfo.environment["GYMTRACKER_DEMO_SEED"] == "1" {
+                      try! DemoFixture.install(in: container.mainContext)
+                  }
+          """+needle))
+          PY
+          xcodebuild -version
+          xcodebuild -version > "$out/xcode-version.txt"
+          phone="$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | endswith("iOS-27-1")) | .value[] | select(.name == "iPhone Duo" and .isAvailable) | .udid][0]')"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl status_bar "$phone" override --time '9:41' --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100 || true
+          xcrun simctl ui "$phone" appearance light || true
+          xcodebuild -project GymTracker.xcodeproj -scheme GymTracker -configuration Debug -sdk iphonesimulator -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/gymtracker-build" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/gymtracker-build/Build/Products/Debug-iphonesimulator/GymTracker.app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$phone" "$app"
+          export DUOCTL_UDID="$phone"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/.cache"
+          duo="$RUNNER_TEMP/duoctl"
+          git init -q "$duo"
+          git -C "$duo" fetch -q --depth=1 https://github.com/skarol/duoctl.git c6ff3e961a9858fb061907448e702d7d1617dc4a
+          test "$(git -C "$duo" rev-parse FETCH_HEAD)" = c6ff3e961a9858fb061907448e702d7d1617dc4a
+          git -C "$duo" checkout -q --detach FETCH_HEAD
+          if ! command -v tesseract >/dev/null; then
+            HOMEBREW_NO_AUTO_UPDATE=1 brew install tesseract
+          fi
+          tesseract --version
+          python3 "$GITHUB_WORKSPACE/.demo/demo.py" "$duo/bin/duoctl" "$phone" "$bundle" "$out"
+          data="$(xcrun simctl get_app_container "$phone" "$bundle" data)"
+          if [ -f "$data/tmp/gymtracker-export.csv" ]; then
+            cp "$data/tmp/gymtracker-export.csv" "$out/sample-export.csv"
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: ${{ !cancelled() }}
+        with:
+          name: gymtracker-duo-feature-demo
+          path: ${{ runner.temp }}/gym-feature-demo
+          retention-days: 5
