@@ -45,26 +45,6 @@ jobs:
           work="$RUNNER_TEMP/inner-work"
           out="$RUNNER_TEMP/duo-capture"
           mkdir -p "$work" "$out"
-          cat >"$work/label.swift" <<'SWIFT'
-          import AppKit
-          import Vision
-          let args = CommandLine.arguments
-          let request = VNRecognizeTextRequest()
-          request.recognitionLevel = .accurate
-          let handler = VNImageRequestHandler(url: URL(fileURLWithPath: args[1]))
-          try handler.perform([request])
-          let target = args[2].lowercased()
-          for observation in request.results ?? [] {
-              guard let text = observation.topCandidates(1).first?.string else { continue }
-              if target == "*" {
-                  print(text)
-              } else if text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == target {
-                  print("\(observation.boundingBox.midX) \(1 - observation.boundingBox.midY)")
-                  break
-              }
-          }
-          SWIFT
-          xcrun --sdk macosx swiftc "$work/label.swift" -o "$work/label"
           capture() {
             local path="$1"
             local state
@@ -73,38 +53,30 @@ jobs:
             printf '%s\n' "$state" | jq -e '.activeScreen == "inner" and .hingeAngle >= 170' >/dev/null
             "$duo" screenshot "$path"
             sips -g pixelWidth -g pixelHeight "$path"
-            "$work/label" "$path" '*'
-          }
-          pick() {
-            local label="$1"
-            local state xy point
-            state="$("$duo" state)"
-            "$duo" screenshot "$work/tap.png" || return 1
-            xy="$("$work/label" "$work/tap.png" "$label")"
-            if test -z "$xy"; then
-              echo "Label not found: $label"
-              return 1
-            fi
-            point="$(jq --arg xy "$xy" -r '($xy | split(" ") | map(tonumber)) as $p | [(.sizePoints[0] * $p[0]), (.sizePoints[1] * $p[1])] | @tsv' <<<"$state")"
-            read -r px py <<<"$point"
-            "$duo" tap "$px" "$py" || return 1
-            sleep 2
           }
           "$duo" open --duration 1.5
-          "$duo" rotate landscape || true
+          "$duo" rotate landscape
           sleep 2
-          capture "$out/01-gymtracker-inner-home.png"
-          # Navigate using visible labels on the running, unchanged app.
-          if pick "Start Workout"; then
-            capture "$out/02-gymtracker-inner-workout.png"
-            if pick "Add Exercise"; then
-              capture "$out/03-gymtracker-inner-exercise-picker.png"
-              if pick "Bench Press" && pick "Add to Workout"; then
-                capture "$out/04-gymtracker-inner-bench-press.png"
-              fi
-            fi
-          fi
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+          capture "$out/01-gymtracker-inner-home-landscape.png"
+          "$duo" rotate portrait
+          sleep 2
+          capture "$out/02-gymtracker-inner-home-portrait.png"
+          "$duo" close --duration 1.5
+          "$duo" rotate portrait
+          sleep 2
+          "$duo" state | jq -e '.activeScreen == "cover" and .orientation == "portrait" and .sizePoints == [466,678]' >/dev/null
+          # Click Start Workout at the center seen in the previously verified cover screenshot.
+          "$duo" tap 190 292
+          sleep 2
+          "$duo" open --duration 1.5
+          "$duo" rotate landscape
+          sleep 2
+          capture "$out/03-gymtracker-inner-workout-landscape.png"
+          "$duo" rotate portrait
+          sleep 2
+          capture "$out/04-gymtracker-inner-workout-portrait.png"
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: gymtracker-duo-inner-screenshots
           path: ${{ runner.temp }}/duo-capture/*.png
