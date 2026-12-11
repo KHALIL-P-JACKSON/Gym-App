@@ -1,0 +1,112 @@
+name: GymTracker iPhone Duo inner capture
+on:
+  push:
+    branches: [codex/qa-iphone-duo-pr4-inner]
+permissions:
+  contents: read
+jobs:
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 26
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 65add0204ba9b79d0bc0e4694213b6a1063c5c7b
+          persist-credentials: false
+      - name: Build, boot, and launch the exact PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "65add0204ba9b79d0bc0e4694213b6a1063c5c7b"
+          xcodebuild -version
+          xcrun simctl list devices available
+          phone="$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | endswith("iOS-27-1")) | .value[] | select(.name == "iPhone Duo" and .isAvailable) | .udid][0]')"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcodebuild -project GymTracker.xcodeproj -scheme GymTracker -configuration Debug -sdk iphonesimulator -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/gymtracker-build" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/gymtracker-build/Build/Products/Debug-iphonesimulator/GymTracker.app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$phone" "$app"
+          result="$(xcrun simctl launch "$phone" "$bundle")"
+          echo "$result"
+          pid="$(echo "$result" | awk -F ': ' '{print $NF}')"
+          sleep 4
+          kill -0 "$pid"
+          export DUOCTL_UDID="$phone"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/.cache"
+          tools="$RUNNER_TEMP/duoctl-source"
+          git init -q "$tools"
+          git -C "$tools" fetch --quiet --depth=1 https://github.com/skarol/duoctl.git c6ff3e961a9858fb061907448e702d7d1617dc4a
+          test "$(git -C "$tools" rev-parse FETCH_HEAD)" = "c6ff3e961a9858fb061907448e702d7d1617dc4a"
+          git -C "$tools" checkout --quiet --detach FETCH_HEAD
+          duo="$tools/bin/duoctl"
+          work="$RUNNER_TEMP/inner-work"
+          out="$RUNNER_TEMP/duo-capture"
+          mkdir -p "$work" "$out"
+          cat >"$work/label.swift" <<'SWIFT'
+          import AppKit
+          import Vision
+          let args = CommandLine.arguments
+          let request = VNRecognizeTextRequest()
+          request.recognitionLevel = .accurate
+          let handler = VNImageRequestHandler(url: URL(fileURLWithPath: args[1]))
+          try handler.perform([request])
+          let target = args[2].lowercased()
+          for observation in request.results ?? [] {
+              guard let text = observation.topCandidates(1).first?.string else { continue }
+              if target == "*" {
+                  print(text)
+              } else if text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines) == target {
+                  print("\(observation.boundingBox.midX) \(1 - observation.boundingBox.midY)")
+                  break
+              }
+          }
+          SWIFT
+          xcrun --sdk macosx swiftc "$work/label.swift" -o "$work/label"
+          capture() {
+            local path="$1"
+            local state
+            state="$("$duo" state)"
+            echo "$state"
+            printf '%s\n' "$state" | jq -e '.activeScreen == "inner" and .hingeAngle >= 170' >/dev/null
+            "$duo" screenshot "$path"
+            sips -g pixelWidth -g pixelHeight "$path"
+            "$work/label" "$path" '*'
+          }
+          pick() {
+            local label="$1"
+            local state xy point
+            state="$("$duo" state)"
+            "$duo" screenshot "$work/tap.png" || return 1
+            xy="$("$work/label" "$work/tap.png" "$label")"
+            if test -z "$xy"; then
+              echo "Label not found: $label"
+              return 1
+            fi
+            point="$(jq --arg xy "$xy" -r '($xy | split(" ") | map(tonumber)) as $p | [(.sizePoints[0] * $p[0]), (.sizePoints[1] * $p[1])] | @tsv' <<<"$state")"
+            read -r px py <<<"$point"
+            "$duo" tap "$px" "$py" || return 1
+            sleep 2
+          }
+          "$duo" open --duration 1.5
+          "$duo" rotate landscape || true
+          sleep 2
+          capture "$out/01-gymtracker-inner-home.png"
+          # Navigate using visible labels on the running, unchanged app.
+          if pick "Start Workout"; then
+            capture "$out/02-gymtracker-inner-workout.png"
+            if pick "Add Exercise"; then
+              capture "$out/03-gymtracker-inner-exercise-picker.png"
+              if pick "Bench Press" && pick "Add to Workout"; then
+                capture "$out/04-gymtracker-inner-bench-press.png"
+              fi
+            fi
+          fi
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gymtracker-duo-inner-screenshots
+          path: ${{ runner.temp }}/duo-capture/*.png
+          if-no-files-found: error
+          retention-days: 5
