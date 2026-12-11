@@ -31,6 +31,7 @@ struct SetRow: View {
                 .font(.title3.weight(.medium).monospacedDigit())
                 .padding(.vertical, 8)
                 .background(Theme.fieldBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityLabel("Weight for set \(setNumber)")
                 .focused(weightField, equals: .weight(set.id))
 
             TextField("0", text: $set.repsText)
@@ -39,6 +40,7 @@ struct SetRow: View {
                 .font(.title3.weight(.medium).monospacedDigit())
                 .padding(.vertical, 8)
                 .background(Theme.fieldBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .accessibilityLabel("Reps for set \(setNumber)")
                 .focused(repsField, equals: .reps(set.id))
 
             Button(action: onRemove) {
@@ -47,7 +49,7 @@ struct SetRow: View {
                     .foregroundStyle(Theme.secondaryText)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Remove set")
+            .accessibilityLabel("Remove set \(setNumber)")
         }
     }
 }

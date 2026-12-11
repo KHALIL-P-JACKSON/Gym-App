@@ -5,6 +5,12 @@ import SwiftData
 /// streak/volume stats and a strength hint.
 struct HomeView: View {
     @Binding var selectedTab: Int
+    var session: WorkoutSession? = nil
+
+    private var activeSession: WorkoutSession? {
+        guard let session, !session.isEmpty else { return nil }
+        return session
+    }
 
     @Query(sort: \Workout.date, order: .reverse) private var workouts: [Workout]
     @Query private var allSets: [WorkoutSet]
@@ -14,20 +20,22 @@ struct HomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     greeting
-                    startWorkoutCard
-                    if let recent = workouts.first {
-                        recentWorkoutCard(recent)
-                    } else {
-                        EmptyStateView(
-                            iconName: "dumbbell",
-                            title: "No workouts yet",
-                            message: "Start your first workout and begin tracking your progress.",
-                            actionTitle: "Start Workout",
-                            action: { selectedTab = 1 }
-                        )
+                    AdaptivePair {
+                        VStack(alignment: .leading, spacing: 20) {
+                            startWorkoutCard
+                            statsRow
+                        }
+                    } trailing: {
+                        VStack(alignment: .leading, spacing: 20) {
+                            if let recent = workouts.first {
+                                recentWorkoutCard(recent)
+                                strengthCard
+                            } else {
+                                firstWorkoutCard
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    statsRow
-                    strengthCard
                 }
                 .padding(Theme.padding)
             }
@@ -57,15 +65,15 @@ struct HomeView: View {
 
     private var startWorkoutCard: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Ready for your workout?")
+            Text(activeSession?.name ?? "Ready for your workout?")
                 .font(.title3.weight(.semibold))
-            Text("Tap start to record your next session.")
+            Text(activeSession == nil ? "Tap start to record your next session." : "Your draft is saved on this device.")
                 .font(.subheadline)
                 .foregroundStyle(Theme.secondaryText)
             Button {
                 selectedTab = 1
             } label: {
-                Label("Start Workout", systemImage: "dumbbell.fill")
+                Label(activeSession == nil ? "Start Workout" : "Resume Workout", systemImage: "dumbbell.fill")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 6)
@@ -144,6 +152,25 @@ struct HomeView: View {
                 iconName: "scalemass"
             )
         }
+    }
+
+    private var firstWorkoutCard: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Label {
+                Text("Strength Progress").sectionHeaderStyle()
+            } icon: {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Text("No workouts yet")
+                .font(.headline)
+            Text("Save your first workout to start tracking your lifts.")
+                .font(.subheadline)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        .padding(Theme.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
     }
 
     private var strengthCard: some View {

@@ -3,6 +3,7 @@ import SwiftData
 
 /// Full-screen summary shown after a workout is saved successfully.
 struct WorkoutCompleteView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let workout: Workout
     var onDone: () -> Void
 
@@ -10,9 +11,15 @@ struct WorkoutCompleteView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    header
-                    statsRow
-                    ExerciseGroupList(groups: workout.exerciseGroups)
+                    AdaptivePair {
+                        VStack(alignment: .leading, spacing: 20) {
+                            header
+                            statsRow
+                        }
+                    } trailing: {
+                        ExerciseGroupList(groups: workout.exerciseGroups)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     doneButton
                 }
                 .padding(Theme.padding)
@@ -45,7 +52,9 @@ struct WorkoutCompleteView: View {
     }
 
     private var statsRow: some View {
-        HStack(spacing: 10) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             StatCard(
                 title: "Exercises",
                 value: "\(workout.exerciseCount)",

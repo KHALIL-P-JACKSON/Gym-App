@@ -4,9 +4,9 @@ import SwiftData
 /// Detailed view of a single workout, with edit + delete support.
 struct WorkoutDetailView: View {
     @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
 
     let workout: Workout
+    var onDeleted: () -> Void = {}
 
     @State private var showDeleteConfirmation = false
     @State private var showEditSheet = false
@@ -87,6 +87,6 @@ struct WorkoutDetailView: View {
     private func deleteWorkout() {
         context.delete(workout)
         try? context.save()
-        dismiss()
+        onDeleted()
     }
 }

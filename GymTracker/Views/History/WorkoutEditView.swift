@@ -20,35 +20,60 @@ struct WorkoutEditView: View {
     @State private var saveFailed = false
     @State private var didLoad = false
 
+    @ViewBuilder
+    private var sessionDetails: some View {
+        Section("Workout") {
+            TextField("Workout name", text: $name)
+            DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
+            TextField("Notes (optional)", text: $notes)
+        }
+    }
+
+    @ViewBuilder
+    private var setEditor: some View {
+        ForEach(exerciseIDs, id: \.self) { exerciseID in
+            Section(header: exerciseHeader(for: exerciseID)) {
+                ForEach(rowIndices(for: exerciseID), id: \.self) { rowIndex in
+                    setRow(at: rowIndex)
+                }
+                Button {
+                    addSet(to: exerciseID)
+                } label: {
+                    Label("Add Set", systemImage: "plus")
+                }
+            }
+        }
+        if rows.isEmpty {
+            Text("This workout has no editable sets.")
+                .foregroundStyle(Theme.secondaryText)
+        }
+        Section {
+            Button {
+                showAddExercise = true
+            } label: {
+                Label("Add Exercise", systemImage: "plus.circle")
+            }
+        }
+    }
+
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Workout") {
-                    TextField("Workout name", text: $name)
-                    DatePicker("Date", selection: $date, in: ...Date(), displayedComponents: .date)
-                    TextField("Notes (optional)", text: $notes)
-                }
-                ForEach(exerciseIDs, id: \.self) { exerciseID in
-                    Section(header: exerciseHeader(for: exerciseID)) {
-                        ForEach(rowIndices(for: exerciseID), id: \.self) { rowIndex in
-                            setRow(at: rowIndex)
-                        }
-                        Button {
-                            addSet(to: exerciseID)
-                        } label: {
-                            Label("Add Set", systemImage: "plus")
-                        }
+            GeometryReader { proxy in
+                if AdaptiveLayoutPolicy.usesColumns(
+                    width: proxy.size.width, regularWidth: widthClass == .regular,
+                    accessibilitySize: typeSize.isAccessibilitySize, minimumWidth: 600
+                ) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Form { sessionDetails }
+                        Form { setEditor }
                     }
-                }
-                if rows.isEmpty {
-                    Text("This workout has no editable sets.")
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Section {
-                    Button {
-                        showAddExercise = true
-                    } label: {
-                        Label("Add Exercise", systemImage: "plus.circle")
+                } else {
+                    Form {
+                        sessionDetails
+                        setEditor
                     }
                 }
             }

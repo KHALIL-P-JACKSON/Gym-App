@@ -4,7 +4,7 @@ import SwiftData
 /// A card for one exercise being logged in the current workout.
 /// Shows the user's last performance, set inputs, Add Set / Complete /
 /// Edit controls, and an inline Finish Workout button when this is the
-/// most recently added exercise.
+/// most recently added exercise and the workout has a valid set.
 struct ExerciseCardView: View {
     @Bindable var draft: DraftExercise
     var onAddSet: () -> Void
@@ -15,19 +15,36 @@ struct ExerciseCardView: View {
     var weightField: FocusState<SetField?>.Binding
     var repsField: FocusState<SetField?>.Binding
     /// When true this card is the last exercise in the session, so it
-    /// hosts the inline Finish Workout button directly underneath.
+    /// can host the inline Finish Workout button directly underneath.
     var isLastExercise: Bool = false
     var canFinishWorkout: Bool = false
     var onFinishWorkout: () -> Void = {}
 
     @State private var pendingFocus: UUID?
+    @State private var showsPreviousSets = false
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             header
-            if !draft.previousSets.isEmpty {
-                lastWorkoutStrip
+            AdaptivePair(minimumWidth: 520, leadingFraction: 0.57) {
+                setEditor
+            } trailing: {
+                if !draft.previousSets.isEmpty {
+                    previousWorkout
+                }
             }
+            if isLastExercise && canFinishWorkout {
+                inlineFinishButton
+            }
+        }
+        .padding(Theme.padding)
+        .cardStyle()
+    }
+
+    private var setEditor: some View {
+        VStack(alignment: .leading, spacing: 14) {
             columnHeader
             ForEach(Array(draft.sets.enumerated()), id: \.element.id) { index, set in
                 if draft.isComplete {
@@ -49,12 +66,21 @@ struct ExerciseCardView: View {
                 }
             }
             actionButtons
-            if isLastExercise {
-                inlineFinishButton
-            }
         }
-        .padding(Theme.padding)
-        .cardStyle()
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var previousWorkout: some View {
+        if widthClass == .regular && !typeSize.isAccessibilitySize {
+            lastWorkoutStrip
+        } else {
+            DisclosureGroup("Last Workout", isExpanded: $showsPreviousSets) {
+                previousSetRows
+            }
+            .padding(12)
+            .background(Theme.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+        }
     }
 
     private var header: some View {
@@ -98,22 +124,24 @@ struct ExerciseCardView: View {
                         .foregroundStyle(Theme.secondaryText)
                 }
             }
-            ForEach(draft.previousSets.prefix(3)) { set in
-                HStack {
-                    Text("Set \(set.setNumber)")
-                        .foregroundStyle(Theme.secondaryText)
-                    Spacer()
-                    Text("\(AppFormatters.weightWithUnit(set.weight)) × \(set.reps)")
-                        .monospacedDigit()
-                }
-                .font(.subheadline)
-            }
+            previousSetRows
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
-        .background(
-            Theme.primary.opacity(0.10),
-            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-        )
+        .background(Theme.primary.opacity(0.10), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    private var previousSetRows: some View {
+        ForEach(draft.previousSets.prefix(3)) { set in
+            HStack {
+                Text("Set \(set.setNumber)")
+                    .foregroundStyle(Theme.secondaryText)
+                Spacer()
+                Text("\(AppFormatters.weightWithUnit(set.weight)) × \(set.reps)")
+                    .monospacedDigit()
+            }
+            .font(.subheadline)
+        }
     }
 
     private var columnHeader: some View {
@@ -159,7 +187,9 @@ struct ExerciseCardView: View {
 
     /// Add Set + Complete (or Edit when locked) side by side.
     private var actionButtons: some View {
-        HStack(spacing: 10) {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return layout {
             if draft.isComplete {
                 Button {
                     onEdit()
@@ -208,7 +238,6 @@ struct ExerciseCardView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(Theme.primary)
-        .disabled(!canFinishWorkout)
         .padding(.top, 2)
     }
 }

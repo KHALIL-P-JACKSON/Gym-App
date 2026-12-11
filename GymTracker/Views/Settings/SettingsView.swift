@@ -27,75 +27,102 @@ struct SettingsView: View {
         WeightUnit(rawValue: weightUnitRaw) ?? .lb
     }
 
+    @ViewBuilder
+    private var trainingPreferences: some View {
+        Section("Units") {
+            Picker("Weight unit", selection: $weightUnitRaw) {
+                ForEach(WeightUnit.allCases) { unit in
+                    Text(unit.displayName).tag(unit.rawValue)
+                }
+            }
+            Text("Stored values stay in pounds — this only changes entry and display.")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+        }
+        Section("Appearance") {
+            Picker("Theme", selection: $appearanceRaw) {
+                ForEach(AppearanceSetting.allCases) { item in
+                    Text(item.displayName).tag(item.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+        }
+        Section("Workout") {
+            Picker("Default rest timer", selection: $restSeconds) {
+                ForEach(RestTimerOption.allCases) { option in
+                    Text(option.displayName).tag(option.rawValue)
+                }
+            }
+            Toggle("Keep screen awake during workout", isOn: $keepAwake)
+            Toggle("Confirm before discarding incomplete sets", isOn: $confirmDiscard)
+            if weightUnit == .kg {
+                Text("Enter weights in kg — they convert to lb automatically.")
+                    .font(.caption)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var dataAndAbout: some View {
+        Section("Data") {
+            HStack {
+                Text("Workouts")
+                Spacer()
+                Text("\(workouts.count)")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            HStack {
+                Text("Sets")
+                Spacer()
+                Text("\(allSets.count)")
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Button {
+                exportCSV()
+            } label: {
+                Label("Export CSV", systemImage: "square.and.arrow.up")
+            }
+        }
+        Section("Data Management") {
+            Button(role: .destructive) {
+                showDeleteConfirmation = true
+            } label: {
+                Label("Delete All Data", systemImage: "trash")
+            }
+        }
+        Section("About") {
+            HStack {
+                Text("Version")
+                Spacer()
+                Text(appVersion)
+                    .foregroundStyle(Theme.secondaryText)
+            }
+            Text("100% offline. No account, no tracking — data never leaves this device.")
+                .font(.caption)
+                .foregroundStyle(Theme.secondaryText)
+        }
+    }
+
+    @Environment(\.horizontalSizeClass) private var widthClass
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
         NavigationStack {
-            Form {
-                Section("Units") {
-                    Picker("Weight unit", selection: $weightUnitRaw) {
-                        ForEach(WeightUnit.allCases) { unit in
-                            Text(unit.displayName).tag(unit.rawValue)
-                        }
+            GeometryReader { proxy in
+                if AdaptiveLayoutPolicy.usesColumns(
+                    width: proxy.size.width, regularWidth: widthClass == .regular,
+                    accessibilitySize: typeSize.isAccessibilitySize, minimumWidth: 600
+                ) {
+                    HStack(alignment: .top, spacing: 12) {
+                        Form { trainingPreferences }
+                        Form { dataAndAbout }
                     }
-                    Text("Stored values stay in pounds — this only changes entry and display.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
-                }
-                Section("Appearance") {
-                    Picker("Theme", selection: $appearanceRaw) {
-                        ForEach(AppearanceSetting.allCases) { item in
-                            Text(item.displayName).tag(item.rawValue)
-                        }
+                } else {
+                    Form {
+                        trainingPreferences
+                        dataAndAbout
                     }
-                    .pickerStyle(.segmented)
-                }
-                Section("Workout") {
-                    Picker("Default rest timer", selection: $restSeconds) {
-                        ForEach(RestTimerOption.allCases) { option in
-                            Text(option.displayName).tag(option.rawValue)
-                        }
-                    }
-                    Toggle("Keep screen awake during workout", isOn: $keepAwake)
-                    Toggle("Confirm before discarding incomplete sets", isOn: $confirmDiscard)
-                    if weightUnit == .kg {
-                        Text("Enter weights in kg — they convert to lb automatically.")
-                            .font(.caption)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                }
-                Section("Data") {
-                    HStack {
-                        Text("Workouts")
-                        Spacer()
-                        Text("\(workouts.count)")
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    HStack {
-                        Text("Sets")
-                        Spacer()
-                        Text("\(allSets.count)")
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    Button {
-                        exportCSV()
-                    } label: {
-                        Label("Export CSV", systemImage: "square.and.arrow.up")
-                    }
-                    Button(role: .destructive) {
-                        showDeleteConfirmation = true
-                    } label: {
-                        Label("Delete All Data", systemImage: "trash")
-                    }
-                }
-                Section("About") {
-                    HStack {
-                        Text("Version")
-                        Spacer()
-                        Text(appVersion)
-                            .foregroundStyle(Theme.secondaryText)
-                    }
-                    Text("100% offline. No account, no tracking — data never leaves this device.")
-                        .font(.caption)
-                        .foregroundStyle(Theme.secondaryText)
                 }
             }
             .navigationTitle("Settings")
