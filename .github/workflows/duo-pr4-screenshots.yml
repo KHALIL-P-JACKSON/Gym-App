@@ -1,0 +1,58 @@
+name: GymTracker iPhone Duo screenshots
+on:
+  push:
+    branches: [codex/qa-iphone-duo-pr4-screenshots]
+permissions:
+  contents: read
+jobs:
+  duo:
+    runs-on: xcode-27
+    timeout-minutes: 18
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 65add0204ba9b79d0bc0e4694213b6a1063c5c7b
+          persist-credentials: false
+      - name: Build, boot, and launch the exact PR head
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "65add0204ba9b79d0bc0e4694213b6a1063c5c7b"
+          xcodebuild -version
+          xcrun simctl list devices available
+          phone="$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | endswith("iOS-27-1")) | .value[] | select(.name == "iPhone Duo" and .isAvailable) | .udid][0]')"
+          xcrun simctl boot "$phone"
+          xcrun simctl bootstatus "$phone" -b
+          xcodebuild -project GymTracker.xcodeproj -scheme GymTracker -configuration Debug -sdk iphonesimulator -destination "id=$phone" -derivedDataPath "$RUNNER_TEMP/gymtracker-build" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/gymtracker-build/Build/Products/Debug-iphonesimulator/GymTracker.app"
+          bundle="$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")"
+          xcrun simctl install "$phone" "$app"
+          result="$(xcrun simctl launch "$phone" "$bundle")"
+          echo "$result"
+          pid="$(echo "$result" | awk -F ': ' '{print $NF}')"
+          sleep 4
+          kill -0 "$pid"
+          mkdir -p "$RUNNER_TEMP/duo-capture"
+          available="$(xcrun simctl io "$phone" screenshot "$RUNNER_TEMP/display-probe.png" 2>&1)" || true
+          printf '%s\n' "$available"
+          captured=0
+          for display in $(printf '%s\n' "$available" | sed -n 's/.*--display=\([0-9][0-9]*\).*/\1/p'); do
+            output="$RUNNER_TEMP/duo-capture/gymtracker-duo-display-${display}.png"
+            if xcrun simctl io "$phone" screenshot --display="$display" "$output"; then
+              sips -g pixelWidth -g pixelHeight "$output"
+              captured=1
+            fi
+          done
+          if test -s "$RUNNER_TEMP/display-probe.png"; then
+            mv "$RUNNER_TEMP/display-probe.png" "$RUNNER_TEMP/duo-capture/gymtracker-duo-default.png"
+            captured=1
+          fi
+          test "$captured" = 1
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: gymtracker-duo-simulator-screenshots
+          path: ${{ runner.temp }}/duo-capture/*.png
+          if-no-files-found: error
+          retention-days: 5
