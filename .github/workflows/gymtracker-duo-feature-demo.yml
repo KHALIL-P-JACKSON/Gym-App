@@ -9,7 +9,7 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 40
     env:
-      APP_COMMIT: 7058278266e6dca14e1dac4710b428efcf7a97f4
+      APP_COMMIT: eeb9ee1144d80afd40e1b6c22a656ae002c7c3c2
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - name: Build and exercise the review branch on a clean Duo simulator
