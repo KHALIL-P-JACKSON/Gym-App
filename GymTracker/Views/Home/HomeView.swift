@@ -156,8 +156,12 @@ struct HomeView: View {
 
     private var firstWorkoutCard: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Strength Progress", systemImage: "chart.line.uptrend.xyaxis")
-                .sectionHeaderStyle()
+            Label {
+                Text("Strength Progress").sectionHeaderStyle()
+            } icon: {
+                Image(systemName: "chart.line.uptrend.xyaxis")
+                    .foregroundStyle(Theme.secondaryText)
+            }
             Text("No workouts yet")
                 .font(.headline)
             Text("Save your first workout to start tracking your lifts.")
