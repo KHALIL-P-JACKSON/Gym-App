@@ -48,7 +48,7 @@ def ocr(file):
     s=invoke("tesseract",file,"stdout","-l","eng","--psm","11","tsv")
     groups={}
     for r in csv.DictReader(s.splitlines(),delimiter="\t"):
-        if not r["text"].strip(): continue
+        if not (r.get("text") or "").strip(): continue
         key=tuple(r[k] for k in ("block_num","par_num","line_num"))
         groups.setdefault(key,[]).append((r["text"],*[int(r[c]) for c in ("left","top","width","height")]))
     all=[]
